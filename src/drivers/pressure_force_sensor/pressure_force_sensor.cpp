@@ -121,6 +121,7 @@ private:
                       _frame_buf[21] == 0xFC &&
                       _frame_buf[22] == 0xCC &&
                       _frame_buf[23] == 0xFF )) {
+                    ++_invalid_frames;
                     shift_buffer(_frame_buf, _frame_len, 1);
                     continue;
                 }
@@ -138,11 +139,12 @@ private:
                 // msg.data3 = v2;
                 // msg.data4 = v3;
                 // 重新映射为旋翼顺序：输入1~4 → 旋翼3、4、1、2
-                msg.data1 = v2;  // 输入4 → 旋翼1
-                msg.data2 = v3;  // 输入2 → 旋翼2
-                msg.data3 = v0;  // 输入1 → 旋翼3
-                msg.data4 = v1;  // 输入3 → 旋翼4
+                msg.data1 = v3;  // CH4 -> Motor 1
+                msg.data2 = v1;  // CH2 -> Motor 2
+                msg.data3 = v0;  // CH1 -> Motor 3
+                msg.data4 = v2;  // CH3 -> Motor 4
                 _pub.publish(msg);
+                ++_valid_frames;
 
                 if (_use_debug) {
                     _debug_msg.timestamp = msg.timestamp;
@@ -184,6 +186,9 @@ private:
     // char _frame_buf[32]{}; // 够 17 字节
     uint8_t _frame_buf[256]{};
     size_t _frame_len{0};
+    // 调试用
+    uint32_t _valid_frames{0};
+    uint32_t _invalid_frames{0};
 
     // 实机阻塞读线程
     px4_task_t _reader_task{-1};
@@ -293,22 +298,50 @@ int PressureForceSensor::reader_loop()
     // 记录给调试/状态用；注意：不同 task 的 fd 表不共享，父任务关不掉这个 fd
     _fd = fd;
 
+
     char buf[64];
 
+    // Diagnostics: RX bytes and valid/invalid frames.
+    uint64_t last_report = hrt_absolute_time();
+    uint32_t rx_bytes = 0;
+
+    PX4_INFO("Pressure sensor UART opened: %s, baud=%d",
+            _device, _baudrate);
+
     while (!_exit_requested && !should_exit()) {
-        ssize_t n = ::read(fd, buf, sizeof(buf)); // 最多阻塞 0.5s（由 VTIME 决定）
+
+        ssize_t n = ::read(fd, buf, sizeof(buf));
+
         if (n > 0) {
-            handle_bytes(buf, n);
-        } else if (n == 0) {
-            // 超时，检查退出标志后继续
-        } else if (errno != EINTR) {
-            PX4_ERR("read err: %d", errno);
+            rx_bytes += static_cast<uint32_t>(n);
+            handle_bytes(buf, static_cast<size_t>(n));
+
+        } else if (n < 0 && errno != EINTR) {
+            PX4_ERR("pressure sensor read error: %d", errno);
             px4_usleep(10000);
         }
+
+        const uint64_t now = hrt_absolute_time();
+
+        // Print once every 2 seconds.
+        if (now - last_report >= 2000000ULL) {
+
+            PX4_INFO(
+                "pressure sensor: rx_bytes=%u, valid=%u, invalid=%u",
+                (unsigned)rx_bytes,
+                (unsigned)_valid_frames,
+                (unsigned)_invalid_frames
+            );
+
+            rx_bytes = 0;
+            last_report = now;
+        }
     }
+
     ::close(fd);
     _fd = -1;
     return 0;
+
 }
 
 /* ========================== ModuleBase 钩子 ========================== */

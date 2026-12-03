@@ -276,7 +276,7 @@ private:
 	 * 新增发布各轴期望升力定义
 	 * **/
 	thrust_desired_data_s thrustdesireddata = {};
-    uORB::Publication<thrust_desired_data_s>  _to_thrustdesireddata_report{ORB_ID(thrust_desired_data)};
+	uORB::Publication<thrust_desired_data_s>  _to_thrustdesireddata_report{ORB_ID(thrust_desired_data)};
 
 	// 发布PID计算出的期望升力和力矩
 	robust_control_data_pid_s robust_control_data_pid = {};

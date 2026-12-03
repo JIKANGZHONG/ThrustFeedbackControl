@@ -403,6 +403,7 @@ void IOLC_Calculate4(IOLC4 *iolc, bool integral_rescale_enabled,
 
 }
 
+
 /* Update module parameters when parameter_update is published */
 void ThrustFeedbackControl::parameters_update()
 {
@@ -423,7 +424,7 @@ int ThrustFeedbackControl::main()
 	int thrustdata_sub_fd = orb_subscribe(ORB_ID(pressure_force_sensor));
 
 	// Limit sensor subscription update interval to 10 ms (100 Hz)
-	orb_set_interval(thrustdata_sub_fd, 10);
+	orb_set_interval(thrustdata_sub_fd, 0);
 
 	// Subscribe to desired thrust/open-loop control data from the flight controller
 	int thrustdesireddata_sub_fd = orb_subscribe(ORB_ID(thrust_desired_data));
@@ -661,10 +662,14 @@ int ThrustFeedbackControl::main()
 		thrustdata.sensor_auto_bias[2] = auto_bias2/1000.0f;
 		thrustdata.sensor_auto_bias[3] = auto_bias3/1000.0f;
 		// Model 1: original bias1 + bias2 compensation
-		thrustdata.thrust_raw_comp[0] = (thrustdata.thrust_raw_comp[0] > 2.0f) ? 2.0f : ((thrustdata.thrust_raw_comp[0] < 0.0f) ? 0.0f : thrustdata.thrust_raw_comp[0]);
-		thrustdata.thrust_raw_comp[1] = (thrustdata.thrust_raw_comp[1] > 2.0f) ? 2.0f : ((thrustdata.thrust_raw_comp[1] < 0.0f) ? 0.0f : thrustdata.thrust_raw_comp[1]);
-		thrustdata.thrust_raw_comp[2] = (thrustdata.thrust_raw_comp[2] > 2.0f) ? 2.0f : ((thrustdata.thrust_raw_comp[2] < 0.0f) ? 0.0f : thrustdata.thrust_raw_comp[2]);
-		thrustdata.thrust_raw_comp[3] = (thrustdata.thrust_raw_comp[3] > 2.0f) ? 2.0f : ((thrustdata.thrust_raw_comp[3] < 0.0f) ? 0.0f : thrustdata.thrust_raw_comp[3]);
+		// thrustdata.thrust_raw_comp[0] = (thrustdata.thrust_raw_comp[0] > 2.0f) ? 2.0f : ((thrustdata.thrust_raw_comp[0] < 0.0f) ? 0.0f : thrustdata.thrust_raw_comp[0]);
+		// thrustdata.thrust_raw_comp[1] = (thrustdata.thrust_raw_comp[1] > 2.0f) ? 2.0f : ((thrustdata.thrust_raw_comp[1] < 0.0f) ? 0.0f : thrustdata.thrust_raw_comp[1]);
+		// thrustdata.thrust_raw_comp[2] = (thrustdata.thrust_raw_comp[2] > 2.0f) ? 2.0f : ((thrustdata.thrust_raw_comp[2] < 0.0f) ? 0.0f : thrustdata.thrust_raw_comp[2]);
+		// thrustdata.thrust_raw_comp[3] = (thrustdata.thrust_raw_comp[3] > 2.0f) ? 2.0f : ((thrustdata.thrust_raw_comp[3] < 0.0f) ? 0.0f : thrustdata.thrust_raw_comp[3]);
+		thrustdata.thrust_raw_comp[0] = math::constrain(thrustdata.thrust_raw_comp[0], 0.0f, 4.0f);
+		thrustdata.thrust_raw_comp[1] = math::constrain(thrustdata.thrust_raw_comp[1], 0.0f, 4.0f);
+		thrustdata.thrust_raw_comp[2] = math::constrain(thrustdata.thrust_raw_comp[2], 0.0f, 4.0f);
+		thrustdata.thrust_raw_comp[3] = math::constrain(thrustdata.thrust_raw_comp[3], 0.0f, 4.0f);
 
 		// Sensor sampling interval used by the thrust filters
 		float dt = (float)(thrustdata.timestamp - last_timestamp) / 1000000.0f;
@@ -672,16 +677,15 @@ int ThrustFeedbackControl::main()
 		thrust_measure_updated = true;
 
 		// Second-order Kalman filtering of model-1 thrust measurements
-		thrustdata.thrust_kalman_filter_data_1 = thrust_kalman_filter.thrust_kalman_filter_BFS1(dt, thrustdata.thrust_raw_comp[0]);
-		thrustdata.thrust_kalman_filter_data_2 = thrust_kalman_filter.thrust_kalman_filter_BFS2(dt, thrustdata.thrust_raw_comp[1]);
-		thrustdata.thrust_kalman_filter_data_3 = thrust_kalman_filter.thrust_kalman_filter_BFS3(dt, thrustdata.thrust_raw_comp[2]);
-		thrustdata.thrust_kalman_filter_data_4 = thrust_kalman_filter.thrust_kalman_filter_BFS4(dt, thrustdata.thrust_raw_comp[3]);
+		thrustdata.thrust_kalman_filter_data[0] = thrust_kalman_filter.thrust_kalman_filter_BFS1(dt, thrustdata.thrust_raw_comp[0]);
+		thrustdata.thrust_kalman_filter_data[1] = thrust_kalman_filter.thrust_kalman_filter_BFS2(dt, thrustdata.thrust_raw_comp[1]);
+		thrustdata.thrust_kalman_filter_data[2] = thrust_kalman_filter.thrust_kalman_filter_BFS3(dt, thrustdata.thrust_raw_comp[2]);
+		thrustdata.thrust_kalman_filter_data[3] = thrust_kalman_filter.thrust_kalman_filter_BFS4(dt, thrustdata.thrust_raw_comp[3]);
 		// Second-order Kalman filtering of model-1 thrust measurements
-		thrustdata.thrust_kalman_filter_data_1 = (thrustdata.thrust_kalman_filter_data_1 > 2.0f) ? 2.0f : ((thrustdata.thrust_kalman_filter_data_1 < 0.0f) ? 0.0f : thrustdata.thrust_kalman_filter_data_1);
-		thrustdata.thrust_kalman_filter_data_2 = (thrustdata.thrust_kalman_filter_data_2 > 2.0f) ? 2.0f : ((thrustdata.thrust_kalman_filter_data_2 < 0.0f) ? 0.0f : thrustdata.thrust_kalman_filter_data_2);
-		thrustdata.thrust_kalman_filter_data_3 = (thrustdata.thrust_kalman_filter_data_3 > 2.0f) ? 2.0f : ((thrustdata.thrust_kalman_filter_data_3 < 0.0f) ? 0.0f : thrustdata.thrust_kalman_filter_data_3);
-		thrustdata.thrust_kalman_filter_data_4 = (thrustdata.thrust_kalman_filter_data_4 > 2.0f) ? 2.0f : ((thrustdata.thrust_kalman_filter_data_4 < 0.0f) ? 0.0f : thrustdata.thrust_kalman_filter_data_4);
-
+		thrustdata.thrust_kalman_filter_data[0] = math::constrain(thrustdata.thrust_kalman_filter_data[0], 0.0f, 4.0f);
+		thrustdata.thrust_kalman_filter_data[1] = math::constrain(thrustdata.thrust_kalman_filter_data[1], 0.0f, 4.0f);
+		thrustdata.thrust_kalman_filter_data[2] = math::constrain(thrustdata.thrust_kalman_filter_data[2], 0.0f, 4.0f);
+		thrustdata.thrust_kalman_filter_data[3] = math::constrain(thrustdata.thrust_kalman_filter_data[3], 0.0f, 4.0f);
 		last_timestamp = thrustdata.timestamp;
 		_thrustdata_pub.publish(thrustdata);
 	}
@@ -727,11 +731,10 @@ int ThrustFeedbackControl::main()
                 _thrust_desired(2) = _param_tfc_pwm_to_thrust_factor3.get() * des3;
                 _thrust_desired(3) = _param_tfc_pwm_to_thrust_factor4.get() * des4;
 
-                _thrust_desired(0) = ( _thrust_desired(0) > _param_tfc_thrust_max.get()) ? _param_tfc_thrust_max.get() : ((_thrust_desired(0) < 0.0f) ? 0.0f : _thrust_desired(0));
-                _thrust_desired(1) = ( _thrust_desired(1) > _param_tfc_thrust_max.get()) ? _param_tfc_thrust_max.get() : ((_thrust_desired(1) < 0.0f) ? 0.0f : _thrust_desired(1));
-                _thrust_desired(2) = ( _thrust_desired(2) > _param_tfc_thrust_max.get()) ? _param_tfc_thrust_max.get() : ((_thrust_desired(2) < 0.0f) ? 0.0f : _thrust_desired(2));
-                _thrust_desired(3) = ( _thrust_desired(3) > _param_tfc_thrust_max.get()) ? _param_tfc_thrust_max.get() : ((_thrust_desired(3) < 0.0f) ? 0.0f : _thrust_desired(3));
-
+		_thrust_desired(0) = math::constrain(_thrust_desired(0), 0.0f, _param_tfc_thrust_max.get());
+		_thrust_desired(1) = math::constrain(_thrust_desired(1), 0.0f, _param_tfc_thrust_max.get());
+		_thrust_desired(2) = math::constrain(_thrust_desired(2), 0.0f, _param_tfc_thrust_max.get());
+		_thrust_desired(3) = math::constrain(_thrust_desired(3), 0.0f, _param_tfc_thrust_max.get());
                 float dt_dt = (float)(thrustdesireddata.timestamp - last_timestamp_dt) / 1000000.0f;
 
                 // Estimate desired-thrust derivatives using the original DThrust Kalman filters
@@ -746,10 +749,10 @@ int ThrustFeedbackControl::main()
         }
 
 	if (_param_tfc_use_filtered_thrust.get() > 0.5f) {
-                _thrust_measure(0) = thrustdata.thrust_kalman_filter_data_1;
-                _thrust_measure(1) = thrustdata.thrust_kalman_filter_data_2;
-                _thrust_measure(2) = thrustdata.thrust_kalman_filter_data_3;
-                _thrust_measure(3) = thrustdata.thrust_kalman_filter_data_4;
+		_thrust_measure(0) = thrustdata.thrust_kalman_filter_data[0];
+                _thrust_measure(1) = thrustdata.thrust_kalman_filter_data[1];
+                _thrust_measure(2) = thrustdata.thrust_kalman_filter_data[2];
+                _thrust_measure(3) = thrustdata.thrust_kalman_filter_data[3];
 
             } else {
                 _thrust_measure(0) = thrustdata.thrust_raw_comp[0];
@@ -914,17 +917,10 @@ int ThrustFeedbackControl::main()
         thrustcontroldata.thrust_measure_dot[3] = thrust_measure_dot[3];
 
         // Weighted IOLC feedback contribution
-        thrustcontroldata.thrust_feedback_out[0] =
-            _u_fb_coeff(0) * static_cast<float>(_iolc.u_fb);
-
-        thrustcontroldata.thrust_feedback_out[1] =
-            _u_fb_coeff(1) * static_cast<float>(_iolc2.u_fb);
-
-        thrustcontroldata.thrust_feedback_out[2] =
-            _u_fb_coeff(2) * static_cast<float>(_iolc3.u_fb);
-
-        thrustcontroldata.thrust_feedback_out[3] =
-            _u_fb_coeff(3) * static_cast<float>(_iolc4.u_fb);
+        thrustcontroldata.thrust_feedback_out[0] = _u_fb_coeff(0) * static_cast<float>(_iolc.u_fb);
+        thrustcontroldata.thrust_feedback_out[1] = _u_fb_coeff(1) * static_cast<float>(_iolc2.u_fb);
+        thrustcontroldata.thrust_feedback_out[2] = _u_fb_coeff(2) * static_cast<float>(_iolc3.u_fb);
+        thrustcontroldata.thrust_feedback_out[3] = _u_fb_coeff(3) * static_cast<float>(_iolc4.u_fb);
 
         // Total IOLC output after feedforward/feedback combination and saturation
         _total_output(0) = static_cast<float>(_iolc.u);

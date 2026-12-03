@@ -85,22 +85,22 @@ int hellow_sky_main(int argc, char *argv[])
 
     int error_counter = 0;
 
-    for (int i = 0; ; i++) 
+    for (int i = 0; ; i++)
     {
         /* wait for sensor update of 1 file descriptor for 1000 ms (1 second) */
         int poll_ret = px4_poll(fds, 2, 1000);
 
         /* handle the poll result */
-        if (poll_ret == 0) 
+        if (poll_ret == 0)
         {
             /* this means none of our providers is giving us data */
             PX4_ERR("Got no data within a second");
 
-        } 
-        else if (poll_ret < 0) 
+        }
+        else if (poll_ret < 0)
         {
             /* this is seriously bad - should be an emergency */
-            if (error_counter < 10 || error_counter % 50 == 0) 
+            if (error_counter < 10 || error_counter % 50 == 0)
             {
                 /* use a counter to prevent flooding (and slowing us down) */
                 PX4_ERR("ERROR return value from poll(): %d", poll_ret);
@@ -108,17 +108,17 @@ int hellow_sky_main(int argc, char *argv[])
 
             error_counter++;
 
-        } 
-        else 
+        }
+        else
         {
 
-            if (fds[0].revents & POLLIN) 
+            if (fds[0].revents & POLLIN)
             {
                 /* obtained data for the first file descriptor */
-                
+
                 /* copy sensors raw data into local buffer */
                 orb_copy(ORB_ID(barometric_force_sensor), sensor_sub_fd, &sensordata);
-                
+
                 // PX4_INFO("Force_Data:\t%dg",
                 //      sensordata.data1);
                 /* set att and publish this information for other apps
@@ -133,12 +133,12 @@ int hellow_sky_main(int argc, char *argv[])
 
             if (fds[1].revents & POLLIN)
             {
-                
+
                 orb_copy(ORB_ID(thrust_data), thrust_data_sub_fd, &thrustdata);
-                
-                
+
+
             }
-            
+
             /* there could be more file descriptors here, in the form like:
              * if (fds[1..n].revents & POLLIN) {}
              */
@@ -147,17 +147,17 @@ int hellow_sky_main(int argc, char *argv[])
         // PX4_INFO("Force_Data:\t%dg\t%dg\t%dg\t%dg",
         //              sensordata.data1, sensordata.data2, sensordata.data3, sensordata.data4);
         PX4_INFO("Raw_Data & Kalman_Data :\t%dg\t%dg\t%dg\t%dg\t%.3fkg\t%.3fkg\t%.3fkg\t%.3fkg",
-                    sensordata.data1, 
-                    sensordata.data2, 
-                    sensordata.data3, 
+                    sensordata.data1,
+                    sensordata.data2,
+                    sensordata.data3,
                     sensordata.data4,
-                    static_cast<double>(thrustdata.thrust_kalman_filter_data_1), 
-                    static_cast<double>(thrustdata.thrust_kalman_filter_data_2),
-                    static_cast<double>(thrustdata.thrust_kalman_filter_data_3),
-                    static_cast<double>(thrustdata.thrust_kalman_filter_data_4));
-        
+                    static_cast<double>(thrustdata.thrust_kalman_filter_data[0]),
+                    static_cast<double>(thrustdata.thrust_kalman_filter_data[1]),
+                    static_cast<double>(thrustdata.thrust_kalman_filter_data[2]),
+                    static_cast<double>(thrustdata.thrust_kalman_filter_data[3]));
 
-        
+
+
     }
 
     // PX4_INFO("exiting");

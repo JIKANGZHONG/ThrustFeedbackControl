@@ -131,10 +131,10 @@ private:
 
 			msg.time_usec = hrt_absolute_time();
 
-			msg.wind_x = thrustdata.thrust_kalman_filter_data_1;
-			msg.wind_y = thrustdata.thrust_kalman_filter_data_2;
-			msg.wind_z = thrustdata.thrust_kalman_filter_data_3;
-			msg.var_horiz = thrustdata.thrust_kalman_filter_data_4;
+			msg.wind_x = thrustdata.thrust_kalman_filter_data[0];
+			msg.wind_y = thrustdata.thrust_kalman_filter_data[1];
+			msg.wind_z = thrustdata.thrust_kalman_filter_data[2];
+			msg.var_horiz = thrustdata.thrust_kalman_filter_data[3];
 
 			msg.var_vert = thrustcontroldata.thrust_desired[0];
 			msg.wind_alt = thrustcontroldata.thrust_desired[1];

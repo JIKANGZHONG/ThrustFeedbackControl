@@ -112,7 +112,7 @@ PARAM_DEFINE_FLOAT(TFC_PWM_TO_THR_4, 3.5f);
  * The limit value of the PID controller I_out, i.e. I_out=[-limit,limit].
  *
  * @min 0.0
- * @max 1.0
+ * @max 10.0
  * @decimal 3
  * @increment 0.001
  * @group Thrust Feedback Control

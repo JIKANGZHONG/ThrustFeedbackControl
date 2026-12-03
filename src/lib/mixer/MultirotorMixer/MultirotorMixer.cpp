@@ -604,15 +604,18 @@ MultirotorMixer::mix(float *outputs, unsigned space)
 	// 	outputs[2] = thrustcontroldata.thrust_kalman_filter_control_out_pwm3;
 	// 	outputs[3] = thrustcontroldata.thrust_kalman_filter_control_out_pwm4;
 	// }
+	uint8_t tfc_mixer_mode = 0; // 0:未启用TFC，1：启用TFC，2：启用TFC+kalman滤波器
 
 	if ((thrustcontroldata.thrust_start > 0.5f) && (thrustcontroldata.thrust_start < 1.5f))
 	{
+		tfc_mixer_mode = 1;
 		for (int i = 0; i < 4; i++) {
 			outputs[i] = thrustcontroldata.thrust_control_out_pwm[i];
 	}
 	}
 	else if (thrustcontroldata.thrust_start > 1.6f)
 	{
+		tfc_mixer_mode = 2;
 		for (int i = 0; i < 4; i++) {
 			outputs[i] = thrustcontroldata.thrust_kalman_filter_control_out_pwm[i];
 	}
@@ -622,6 +625,7 @@ MultirotorMixer::mix(float *outputs, unsigned space)
 	thrustdesireddata.full_process_output2 = outputs[1];
 	thrustdesireddata.full_process_output3 = outputs[2];
 	thrustdesireddata.full_process_output4 = outputs[3];
+	thrustdesireddata.tfc_mixer_mode = tfc_mixer_mode;
 
 	// thrustdesireddata.timestamp = hrt_absolute_time();
 	// _to_thrustdesireddata_report.publish(thrustdesireddata);

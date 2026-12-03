@@ -46,8 +46,8 @@ using namespace px4::logger;
 void LoggedTopics::add_default_topics()
 {
 	add_topic("rpm", 10);
-	add_topic("thrust_iolc_ekf", 10);
-	add_topic("barometric_force_sensor", 10);
+	// add_topic("thrust_iolc_ekf", 10);
+	// add_topic("barometric_force_sensor", 10);
 	add_topic("adc_report", 10);
 	add_topic("forcectl_forcedata", 10);
 	add_topic("forcectl_controldata", 10);
@@ -56,6 +56,8 @@ void LoggedTopics::add_default_topics()
 	add_topic("thrust_data", 10);
 	add_topic("thrust_control_data", 10);
 	add_topic("thrust_desired_data", 10);
+	add_topic("pressure_force_sensor", 10);
+
 	// 新增+2026-09-16：以 10 ms 间隔记录 LESO 独立状态、输入及参数话题。
 	// add_topic("thrust_leso_data", 10);
 	add_topic("esc_input", 10);
