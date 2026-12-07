@@ -35,10 +35,34 @@
 
 ThrustKalmanFilter::ThrustKalmanFilter(float covInit) : ModuleParams(nullptr)
 {
-    _thrust_BFS1(0) = 0.0f;
-    _thrust_BFS1(1) = 0.0f;
-    _covariance_BFS1(0,0) = covInit;
-    _covariance_BFS1(1,1) = covInit;
+    matrix::Matrix<float, 2, 2> initial_covariance;
+    initial_covariance.setZero();
+    initial_covariance(0, 0) = covInit;
+    initial_covariance(1, 1) = covInit;
+
+    _thrust_BFS1.setZero();
+    _covariance_BFS1 = initial_covariance;
+
+    _thrust_BFS2.setZero();
+    _covariance_BFS2 = initial_covariance;
+
+    _thrust_BFS3.setZero();
+    _covariance_BFS3 = initial_covariance;
+
+    _thrust_BFS4.setZero();
+    _covariance_BFS4 = initial_covariance;
+
+    _thrust_DThrust1.setZero();
+    _covariance_DThrust1 = initial_covariance;
+
+    _thrust_DThrust2.setZero();
+    _covariance_DThrust2 = initial_covariance;
+
+    _thrust_DThrust3.setZero();
+    _covariance_DThrust3 = initial_covariance;
+
+    _thrust_DThrust4.setZero();
+    _covariance_DThrust4 = initial_covariance;
 }
 
 void ThrustKalmanFilter::parameters_update()

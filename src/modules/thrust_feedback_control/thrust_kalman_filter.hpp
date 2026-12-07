@@ -47,42 +47,7 @@ using namespace time_literals;
 class ThrustKalmanFilter : public ModuleBase<ThrustKalmanFilter>, public ModuleParams
 {
 public:
-    ThrustKalmanFilter() : ModuleParams(nullptr)
-    {
-		_thrust_BFS1(0) = 0.0f;
-		_thrust_BFS1(1) = 0.0f;
-		_covariance_BFS1(0,0) = 10.0f;
-		_covariance_BFS1(1,1) = 10.0f;
-        _thrust_BFS2(0) = 0.0f;
-		_thrust_BFS2(1) = 0.0f;
-		_covariance_BFS2(0,0) = 10.0f;
-		_covariance_BFS2(1,1) = 10.0f;
-        _thrust_BFS3(0) = 0.0f;
-		_thrust_BFS3(1) = 0.0f;
-		_covariance_BFS3(0,0) = 10.0f;
-		_covariance_BFS3(1,1) = 10.0f;
-        _thrust_BFS4(0) = 0.0f;
-		_thrust_BFS4(1) = 0.0f;
-		_covariance_BFS4(0,0) = 10.0f;
-		_covariance_BFS4(1,1) = 10.0f;
-
-        _thrust_DThrust1(0) = 0.0f;
-		_thrust_DThrust1(1) = 0.0f;
-		_covariance_DThrust1(0,0) = 10.0f;
-		_covariance_DThrust1(1,1) = 10.0f;
-        _thrust_DThrust2(0) = 0.0f;
-		_thrust_DThrust2(1) = 0.0f;
-		_covariance_DThrust2(0,0) = 10.0f;
-		_covariance_DThrust2(1,1) = 10.0f;
-        _thrust_DThrust3(0) = 0.0f;
-        _thrust_DThrust3(1) = 0.0f;
-		_covariance_DThrust3(0,0) = 10.0f;
-		_covariance_DThrust3(1,1) = 10.0f;
-        _thrust_DThrust4(0) = 0.0f;
-        _thrust_DThrust4(1) = 0.0f;
-        _covariance_DThrust4(0,0) = 10.0f;
-        _covariance_DThrust4(1,1) = 10.0f;
-	}
+    ThrustKalmanFilter() : ThrustKalmanFilter(10.0f) {}
 
     ThrustKalmanFilter(float covInit);
 

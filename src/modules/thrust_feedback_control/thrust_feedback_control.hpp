@@ -79,8 +79,6 @@
 #include "thrust_kalman_filter.hpp"
 #include "FilteredDerivative.hpp"
 
-#include <lib/mathlib/math/filter/LowPassFilter2p.hpp>
-
 using namespace time_literals;
 
 class ThrustFeedbackControl : public ModuleBase<ThrustFeedbackControl>, public ModuleParams
@@ -109,18 +107,12 @@ private:
         (ParamFloat<px4::params::TFC_IOLC_KI3>) _param_tfc_iolc_ki3,
         (ParamFloat<px4::params::TFC_IOLC_KI4>) _param_tfc_iolc_ki4,
         (ParamFloat<px4::params::TFC_START>) _param_tfc_start,
-        (ParamFloat<px4::params::TFC_IOLC_KFF_1>) _param_tfc_iolc_kff_1,
-        (ParamFloat<px4::params::TFC_IOLC_KFF_2>) _param_tfc_iolc_kff_2,
-        (ParamFloat<px4::params::TFC_IOLC_KFF_3>) _param_tfc_iolc_kff_3,
-        (ParamFloat<px4::params::TFC_IOLC_KFF_4>) _param_tfc_iolc_kff_4,
+        (ParamFloat<px4::params::TFC_IOLC_KFF>) _param_tfc_iolc_kff,
         (ParamFloat<px4::params::TFC_PWM_TO_THR_1>) _param_tfc_pwm_to_thrust_factor1,
         (ParamFloat<px4::params::TFC_PWM_TO_THR_2>) _param_tfc_pwm_to_thrust_factor2,
         (ParamFloat<px4::params::TFC_PWM_TO_THR_3>) _param_tfc_pwm_to_thrust_factor3,
         (ParamFloat<px4::params::TFC_PWM_TO_THR_4>) _param_tfc_pwm_to_thrust_factor4,
-        (ParamFloat<px4::params::TFC_IOLC_K1>) _param_tfc_iolc_k1,
-        (ParamFloat<px4::params::TFC_IOLC_K2>) _param_tfc_iolc_k2,
-        (ParamFloat<px4::params::TFC_IOLC_K3>) _param_tfc_iolc_k3,
-        (ParamFloat<px4::params::TFC_IOLC_K4>) _param_tfc_iolc_k4,
+        (ParamFloat<px4::params::TFC_IOLC_KFB>) _param_tfc_iolc_kfb,
         (ParamFloat<px4::params::SENSOR1_BIAS>) _param_sensor1_bias1,
         (ParamFloat<px4::params::SENSOR2_BIAS>) _param_sensor2_bias1,
         (ParamFloat<px4::params::SENSOR3_BIAS>) _param_sensor3_bias1,
@@ -129,13 +121,13 @@ private:
 
         (ParamFloat<px4::params::MOTOR_SPEED_MAX>) _param_tfc_motor_speed_max,
         (ParamFloat<px4::params::TFC_U_MAX>) _param_tfc_u_max,
-        // 新增+2026-09-18：g_x 积分坐标重标定总开关；1 启用，0 保持原积分更新。
+        // g_x 积分坐标重标定总开关；1 启用，0 保持原积分更新。
         (ParamFloat<px4::params::TFC_IRES_EN>) _param_tfc_ires_en,
-        // 新增+2026-09-18：重标定有效 g_x 下限；非正值时 CPP 使用最小正数 1e-9。
+        // 重标定有效 g_x 下限；非正值时 CPP 使用最小正数 1e-9。
         (ParamFloat<px4::params::TFC_IRES_GMIN>) _param_tfc_ires_gmin,
-        // 新增+2026-09-18：单周期 g_x 重标定比例下限；非正值表示暂不启用该下限。
+        // 单周期 g_x 重标定比例下限；非正值表示暂不启用该下限。
         (ParamFloat<px4::params::TFC_IRES_RMIN>) _param_tfc_ires_rmin,
-        // 新增+2026-09-18：单周期 g_x 重标定比例上限；非正值表示暂不启用该上限。
+        // 单周期 g_x 重标定比例上限；非正值表示暂不启用该上限。
         (ParamFloat<px4::params::TFC_IRES_RMAX>) _param_tfc_ires_rmax
     )
 

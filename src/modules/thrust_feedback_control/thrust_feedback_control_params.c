@@ -122,7 +122,7 @@ PARAM_DEFINE_FLOAT(TFC_LIM_I, 1.0f);
 /**
  * IOLC Coefficient kff
  *
- * Feedforward Gain kff.
+ * Shared feedforward gain for all four motors.
  *
  * @min 0.0
  * @max 1.0
@@ -130,46 +130,7 @@ PARAM_DEFINE_FLOAT(TFC_LIM_I, 1.0f);
  * @increment 0.1
  * @group Thrust Feedback Control
  */
-PARAM_DEFINE_FLOAT(TFC_IOLC_KFF_1, 0.6f);
-
-/**
- * IOLC Coefficient kff
- *
- * Feedforward Gain kff.
- *
- * @min 0.0
- * @max 1.0
- * @decimal 1
- * @increment 0.1
- * @group Thrust Feedback Control
- */
-PARAM_DEFINE_FLOAT(TFC_IOLC_KFF_2, 0.6f);
-
-/**
- * IOLC Coefficient kff
- *
- * Feedforward Gain kff.
- *
- * @min 0.0
- * @max 1.0
- * @decimal 1
- * @increment 0.1
- * @group Thrust Feedback Control
- */
-PARAM_DEFINE_FLOAT(TFC_IOLC_KFF_3, 0.6f);
-
-/**
- * IOLC Coefficient kff
- *
- * Feedforward Gain kff.
- *
- * @min 0.0
- * @max 1.0
- * @decimal 1
- * @increment 0.1
- * @group Thrust Feedback Control
- */
-PARAM_DEFINE_FLOAT(TFC_IOLC_KFF_4, 0.6f);
+PARAM_DEFINE_FLOAT(TFC_IOLC_KFF, 0.0f);
 
 /**
  * Kalman Filter Standard deviation of estimation
@@ -231,7 +192,7 @@ PARAM_DEFINE_FLOAT(TFC_TD_ME, 0.05f);
  * @min 0.0
  * @max 500.0
  * @decimal 1
- * @increment 1
+ * @increment 0.01
  * @group Thrust Feedback Control
  */
 PARAM_DEFINE_FLOAT(TFC_IOLC_KP1, 0.8f);
@@ -244,7 +205,7 @@ PARAM_DEFINE_FLOAT(TFC_IOLC_KP1, 0.8f);
  * @min 0.0
  * @max 500.0
  * @decimal 1
- * @increment 1
+ * @increment 0.01
  * @group Thrust Feedback Control
  */
 PARAM_DEFINE_FLOAT(TFC_IOLC_KP2, 0.8f);
@@ -257,7 +218,7 @@ PARAM_DEFINE_FLOAT(TFC_IOLC_KP2, 0.8f);
  * @min 0.0
  * @max 500.0
  * @decimal 1
- * @increment 1
+ * @increment 0.01
  * @group Thrust Feedback Control
  */
 PARAM_DEFINE_FLOAT(TFC_IOLC_KP3, 0.8f);
@@ -270,7 +231,7 @@ PARAM_DEFINE_FLOAT(TFC_IOLC_KP3, 0.8f);
  * @min 0.0
  * @max 500.0
  * @decimal 1
- * @increment 1
+ * @increment 0.01
  * @group Thrust Feedback Control
  */
 PARAM_DEFINE_FLOAT(TFC_IOLC_KP4, 0.8f);
@@ -283,7 +244,7 @@ PARAM_DEFINE_FLOAT(TFC_IOLC_KP4, 0.8f);
  * @min 0.0
  * @max 500.0
  * @decimal 1
- * @increment 1
+ * @increment 0.01
  * @group Thrust Feedback Control
  */
 PARAM_DEFINE_FLOAT(TFC_IOLC_KI1, 0.1f);
@@ -296,7 +257,7 @@ PARAM_DEFINE_FLOAT(TFC_IOLC_KI1, 0.1f);
  * @min 0.0
  * @max 500.0
  * @decimal 1
- * @increment 1
+ * @increment 0.01
  * @group Thrust Feedback Control
  */
 PARAM_DEFINE_FLOAT(TFC_IOLC_KI2, 0.1f);
@@ -309,7 +270,7 @@ PARAM_DEFINE_FLOAT(TFC_IOLC_KI2, 0.1f);
  * @min 0.0
  * @max 500.0
  * @decimal 1
- * @increment 1
+ * @increment 0.01
  * @group Thrust Feedback Control
  */
 PARAM_DEFINE_FLOAT(TFC_IOLC_KI3, 0.1f);
@@ -322,62 +283,23 @@ PARAM_DEFINE_FLOAT(TFC_IOLC_KI3, 0.1f);
  * @min 0.0
  * @max 500.0
  * @decimal 1
- * @increment 1
+ * @increment 0.01
  * @group Thrust Feedback Control
  */
 PARAM_DEFINE_FLOAT(TFC_IOLC_KI4, 0.1f);
 
 /**
- * IOLC Coefficient K1
+ * IOLC Feedback Weight KFB
  *
- * Input-Output Linearization Controller Gain K1.
- *
- * @min 0.0
- * @max 500.0
- * @decimal 1
- * @increment 1
- * @group Thrust Feedback Control
- */
-PARAM_DEFINE_FLOAT(TFC_IOLC_K1, 1.0f);
-
-/**
- * IOLC Coefficient K2
- *
- * Input-Output Linearization Controller Gain K2.
+ * Shared feedback weight for all four motors.
  *
  * @min 0.0
  * @max 500.0
  * @decimal 1
- * @increment 1
+ * @increment 0.1
  * @group Thrust Feedback Control
  */
-PARAM_DEFINE_FLOAT(TFC_IOLC_K2, 1.0f);
-
-/**
- * IOLC Coefficient K3
- *
- * Input-Output Linearization Controller Gain K3.
- *
- * @min 0.0
- * @max 500.0
- * @decimal 1
- * @increment 1
- * @group Thrust Feedback Control
- */
-PARAM_DEFINE_FLOAT(TFC_IOLC_K3, 1.0f);
-
-/**
- * IOLC Coefficient K4
- *
- * Input-Output Linearization Controller Gain K4.
- *
- * @min 0.0
- * @max 500.0
- * @decimal 1
- * @increment 1
- * @group Thrust Feedback Control
- */
-PARAM_DEFINE_FLOAT(TFC_IOLC_K4, 1.0f);
+PARAM_DEFINE_FLOAT(TFC_IOLC_KFB, 1.0f);
 
 /**
  * Mode Switching Coefficient
@@ -460,7 +382,7 @@ PARAM_DEFINE_FLOAT(THR_USE_FIL, 0.0f);
  *
  * @group Thrust Feedback Control
  * @min 100
- * @max 6000
+ * @max 10000
  * @decimal 1
  * @increment 100
  */
