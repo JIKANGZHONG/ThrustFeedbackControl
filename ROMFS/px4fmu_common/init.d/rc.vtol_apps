@@ -43,7 +43,7 @@ fw_pos_control_l1 start vtol
 fw_autotune_attitude_control start vtol
 
 thrust_feedback_control start
-
+acceleration_feedback start
 # Start Land Detector
 # Multicopter for now until we have something for VTOL
 #

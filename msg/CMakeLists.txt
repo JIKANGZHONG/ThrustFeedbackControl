@@ -224,6 +224,8 @@ set(msg_files
 	robust_control_data_pid.msg
 	thrust_leso_data.msg
 	pressure_force_sensor.msg
+	angular_acceleration_feedback.msg
+	linear_acceleration_feedback.msg
 )
 
 if(NOT px4_constrained_flash_build)

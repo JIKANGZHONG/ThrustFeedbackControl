@@ -1,0 +1,153 @@
+#include <px4_platform_common/param.h>
+
+/**
+ * Enable acceleration feedback diagnostics.
+ *
+ * @boolean
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_INT32(AF_ENABLE, 0);
+
+/**
+ * Linear AF cutoff angular frequency.
+ *
+ * @unit rad/s
+ * @min 0
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_FLOAT(AF_LIN_A, 10.0f);
+
+/**
+ * Angular AF cutoff angular frequency.
+ *
+ * @unit rad/s
+ * @min 0
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_FLOAT(AF_ANG_B, 10.0f);
+
+/**
+ * Vehicle mass.
+ *
+ * @unit kg
+ * @min 0
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_FLOAT(AF_MASS, 6.63f);
+
+/**
+ * FRD X-axis moment of inertia about the center of mass.
+ *
+ * @unit kg m^2
+ * @min 0
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_FLOAT(AF_JXX, 0.0f);
+
+/**
+ * FRD Y-axis moment of inertia about the center of mass.
+ *
+ * @unit kg m^2
+ * @min 0
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_FLOAT(AF_JYY, 0.0f);
+
+/**
+ * FRD Z-axis moment of inertia about the center of mass.
+ *
+ * @unit kg m^2
+ * @min 0
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_FLOAT(AF_JZZ, 0.0f);
+
+/**
+ * Full-scale normalized thrust for each rotor, initially from the common bench endpoint.
+ *
+ * @unit N
+ * @min 0
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_FLOAT(AF_THR_MAX, 37.5202f);
+
+/**
+ * Reaction moment per newton of axial thrust, initially from MN5008 KV340 with P18x6.1 CF.
+ *
+ * @unit m
+ * @min 0
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_FLOAT(AF_YAW_K, 0.0215424f);
+
+/**
+ * Absolute FRD X distance from the center of mass to the front right rotor.
+ *
+ * @unit m
+ * @min 0
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_FLOAT(AF_R1_X, 0.37f);
+
+/**
+ * Absolute FRD Y distance from the center of mass to the front right rotor.
+ *
+ * @unit m
+ * @min 0
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_FLOAT(AF_R1_Y, 0.42f);
+
+/**
+ * Absolute FRD X distance from the center of mass to the rear left rotor.
+ *
+ * @unit m
+ * @min 0
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_FLOAT(AF_R2_X, 0.405f);
+
+/**
+ * Absolute FRD Y distance from the center of mass to the rear left rotor.
+ *
+ * @unit m
+ * @min 0
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_FLOAT(AF_R2_Y, 0.405f);
+
+/**
+ * Absolute FRD X distance from the center of mass to the front left rotor.
+ *
+ * @unit m
+ * @min 0
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_FLOAT(AF_R3_X, 0.37f);
+
+/**
+ * Absolute FRD Y distance from the center of mass to the front left rotor.
+ *
+ * @unit m
+ * @min 0
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_FLOAT(AF_R3_Y, 0.42f);
+
+/**
+ * Absolute FRD X distance from the center of mass to the rear right rotor.
+ *
+ * @unit m
+ * @min 0
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_FLOAT(AF_R4_X, 0.405f);
+
+/**
+ * Absolute FRD Y distance from the center of mass to the rear right rotor.
+ *
+ * @unit m
+ * @min 0
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_FLOAT(AF_R4_Y, 0.42f);

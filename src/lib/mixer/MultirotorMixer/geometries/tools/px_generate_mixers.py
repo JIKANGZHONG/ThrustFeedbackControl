@@ -138,7 +138,7 @@ def torque_matrix(center, axis, dirs, Ct, Cm):
     ax = axis / np.linalg.norm(axis, axis=1)[:, np.newaxis]
     torque = Ct * np.cross(center, ax) - Cm * ax * dirs
     return torque
-
+# 计算力矩效能矩阵
 def geometry_to_torque_matrix(geometry):
     '''
     Compute torque matrix Am and Bm from geometry dictionnary
@@ -161,7 +161,7 @@ def thrust_matrix(axis, Ct):
     ax = axis / np.linalg.norm(axis, axis=1)[:, np.newaxis]
     thrust = Ct * ax
     return thrust
-
+# 计算推力矩阵
 def geometry_to_thrust_matrix(geometry):
     '''
     Compute thrust matrix At from geometry dictionnary
@@ -187,10 +187,10 @@ def geometry_to_mix(geometry):
     # Combined torque & thrust matrix
     At = geometry_to_thrust_matrix(geometry)
     Am = geometry_to_torque_matrix(geometry)
-    A = np.vstack([Am, At])
+    A = np.vstack([Am, At]) # 旋翼产生的力矩和推力与各旋翼输入之间的效能矩阵6*4，W=A*u
 
     # Mix matrix computed as pseudoinverse of A
-    B = np.linalg.pinv(A)
+    B = np.linalg.pinv(A)  # Moor-Penrose 伪逆计算得到的混控矩阵4*6
 
     return A, B
 
@@ -199,27 +199,31 @@ def normalize_mix_px4(B):
     Normalize mix for PX4
     This is for compatibility only and should ideally not be used
     '''
-    B_norm = np.linalg.norm(B, axis=0)
-    B_max = np.abs(B).max(axis=0)
-    B_sum = np.sum(B, axis=0)
+    B_norm = np.linalg.norm(B, axis=0) # 计算伪逆每一列的二范数
+    B_max = np.abs(B).max(axis=0)      # 计算伪逆每一列的最大绝对值
+    B_sum = np.sum(B, axis=0)          # 计算伪逆每一列的和
 
     # Same scale on roll and pitch
+    # roll 和 pitch两轴使用相同的缩放系数，缩放系数为roll和pitch中较大的那个除以sqrt(2)
     B_norm[0] = max(B_norm[0], B_norm[1]) / np.sqrt(B.shape[0] / 2.0)
     B_norm[1] = B_norm[0]
 
     # Scale yaw separately
+    # yaw轴单独缩放，缩放系数为yaw轴的最大值
     B_norm[2] = B_max[2]
 
     # Same scale on x, y
+    # x和y轴使用相同的缩放系数，缩放系数为x和y中较大的那个
     B_norm[3] = max(B_max[3], B_max[4])
     B_norm[4] = B_norm[3]
 
     # Scale z thrust separately
+    # z轴单独缩放，缩放系数为z轴的平均值
     B_norm[5] = - B_sum[5] / np.count_nonzero(B[:,5])
 
     # Normalize
     B_norm[np.abs(B_norm) < 1e-3] = 1
-    B_px = (B / B_norm)
+    B_px = (B / B_norm)# 最终的归一化混控矩阵4*6
 
     return B_px
 
@@ -259,7 +263,7 @@ def generate_mixer_multirotor_header(geometries_list, use_normalized_mix=False, 
             mix = geometry['mix']['B']
 
         buf.write(u"static constexpr MultirotorMixer::Rotor _config_{}[] {{\n".format(geometry['info']['name']))
-
+        # 如果是六自由度，混控矩阵保留六列，如果是四自由度混控，则只保留roll,pitch,yaw和z四列
         for row in mix:
             if use_6dof:
             # 6dof mixer
@@ -271,7 +275,7 @@ def generate_mixer_multirotor_header(geometries_list, use_normalized_mix=False, 
                 buf.write(u"\t{{ {:9f}, {:9f}, {:9f}, {:9f} }},\n".format(
                     row[0], row[1], row[2],
                     -row[5]))  # Upward thrust is positive TODO: to remove this, adapt PX4 to use NED correctly
-
+                # 对Z轴取反，因为PX4中Z轴向下为正，而在混控矩阵中，Z轴向上为正，所以需要取反
         buf.write(u"};\n\n")
 
     # Print geometry indeces
