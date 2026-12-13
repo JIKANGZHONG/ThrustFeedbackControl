@@ -5,6 +5,10 @@ px4_add_module(
 		acceleration_feedback.cpp
 		LinearAccelerationFeedback.cpp
 		AngularAccelerationFeedback.cpp
+		LinearAccelerationEstimator.cpp
+		AngularAccelerationEstimator.cpp
+		RotorThrustEstimator.cpp
+		RotorWrenchCalculator.cpp
 	DEPENDS
 		px4_work_queue
 )

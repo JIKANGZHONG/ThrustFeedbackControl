@@ -114,7 +114,7 @@ PARAM_DEFINE_FLOAT(AF_R2_X, 0.405f);
  * @min 0
  * @group Acceleration Feedback
  */
-PARAM_DEFINE_FLOAT(AF_R2_Y, 0.405f);
+PARAM_DEFINE_FLOAT(AF_R2_Y, 0.42f);
 
 /**
  * Absolute FRD X distance from the center of mass to the front left rotor.
@@ -151,3 +151,60 @@ PARAM_DEFINE_FLOAT(AF_R4_X, 0.405f);
  * @group Acceleration Feedback
  */
 PARAM_DEFINE_FLOAT(AF_R4_Y, 0.42f);
+
+/**
+ * AF rotor thrust source
+ *
+ * 仅选中来源参与积分。其余来源持续计算并记录，失效不自动切换。
+ *
+ * @value 0 PWM fit
+ * @value 1 TFC filtered measurement
+ * @value 2 PWM and TFC fusion
+ * @min 0
+ * @max 2
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_INT32(AF_THRUST_MODE, 0);
+
+/**
+ * Main PWM actuator_outputs instance
+ *
+ * 主电机 PWM 的 uORB 实例号，实机历史日志为 2，使用前核对输出配置。
+ *
+ * @min 0
+ * @max 3
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_INT32(AF_PWM_INST, 2);
+
+/**
+ * PWM prior variance for thrust fusion
+ *
+ * 单位 N²，初值取两组台架约束四阶拟合残差的均方值。零值禁用融合。
+ *
+ * @min 0
+ * @decimal 5
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_FLOAT(AF_FUS_P, 0.40943f);
+
+/**
+ * TFC observation variance for thrust fusion
+ *
+ * 单位 N²，初值取 log_51 悬停段四轴滤波升力样本方差均值，包含实际升力波动。
+ *
+ * @min 0
+ * @decimal 5
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_FLOAT(AF_FUS_R, 0.06912f);
+
+/**
+ * Enable AF diagnostic integration on ground
+ *
+ * 仅限地面测试。地面支撑力会造成持续积分，实飞前设为 0。
+ *
+ * @boolean
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_INT32(AF_GND_TEST, 0);

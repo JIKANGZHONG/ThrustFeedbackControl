@@ -4,23 +4,60 @@ namespace
 {
 constexpr hrt_abstime schedule_interval_us = 10000;
 constexpr hrt_abstime timeout_us = 100000;
-// 检查时间戳是否非零、未超前于当前时钟前数据年龄不超过100ms
-bool fresh(hrt_abstime timestamp, hrt_abstime now)
+
+// 高频输入检查非零、未超前、年龄不超过 100 ms。低频状态按各自心跳单独检查。
+bool fresh(hrt_abstime timestamp, hrt_abstime now, hrt_abstime limit = timeout_us)
 {
-	return timestamp != 0 && timestamp <= now && now - timestamp <= timeout_us;
+	return timestamp != 0 && timestamp <= now && now - timestamp <= limit;
 }
-// 检查主采样是否倒退，或相邻主采样间隔超过100ms
+
+// 拒绝主采样倒退或间隔超过 100 ms，避免跨缺测段积分。
 bool discontinuous(hrt_abstime sample, hrt_abstime previous)
 {
 	return previous != 0 && (sample < previous || sample - previous > timeout_us);
 }
-// 将采样时间戳转换为秒数，若前一个采样时间戳为零，则返回零
+
+// 第一个样本只初始化，重复样本不推进滤波器和积分器。
 float interval(hrt_abstime sample, hrt_abstime previous)
 {
 	return previous == 0 ? 0.f : (sample - previous) * 1.e-6f;
 }
+
+// 各源年龄之差给出时间偏差，不将 TFC 发布时间当作硬件测量时刻。
+float sampleAge(hrt_abstime sample, hrt_abstime now)
+{
+	return sample != 0 && sample <= now ? (now - sample) * 1.e-6f : -1.f;
 }
-// 构造函数，读取初始参数，并注册线/角加速度反馈的 uORB 发布者
+
+bool selectedValid(int32_t mode, uint8_t mask)
+{
+	return mode >= 0 && mode < static_cast<int32_t>(af::ModeCount) && (mask & (1u << mode)) != 0;
+}
+
+// 两个独立反馈实例共用门控规则。切换/恢复后第一帧 dt=0，不补积失效区间。
+template<typename Controller, typename Message>
+void compensate(Controller &controller, Message &msg, const af::Vector3 &error,
+		bool allowed, bool new_sample, bool &active)
+{
+	if (!msg.data_valid || !allowed) {
+		controller.reset();
+		active = false;
+
+	} else if (new_sample) {
+		msg.integration_dt = active ? msg.dt : 0.f;
+		active = controller.update(error, msg.integration_dt);
+
+		if (!active) {
+			msg.data_valid = false;
+			msg.integration_dt = 0.f;
+		}
+	}
+
+	msg.integration_active = active;
+}
+}
+
+// 读取初始参数，注册两路 AF 和三种旋翼估计的发布者。
 AccelerationFeedback::AccelerationFeedback() :
 	ModuleParams(nullptr),
 	ScheduledWorkItem(MODULE_NAME, px4::wq_configurations::lp_default)
@@ -28,33 +65,74 @@ AccelerationFeedback::AccelerationFeedback() :
 	configure();
 	_linear_pub.advertise();
 	_angular_pub.advertise();
+	_rotor_pub.advertise();
 }
 
 void AccelerationFeedback::configure()
 {
-	// 配置线性加速度反馈需要的质量和增益
+	const int32_t mode = _mode_param.get();
+	const int32_t instance = _instance_param.get();
+	const bool pwm_changed = instance != _instance;
+	const bool fusion_changed = af::changed(_prior, _fusion_p.get()) || af::changed(_noise, _fusion_r.get());
+
+	// 只复位选中通道所依赖的控制状态。改变诊断来源不应干扰其他模式。
+	if (mode != _mode || _test != _ground_test.get() || (pwm_changed && mode != static_cast<int32_t>(af::Sensor))
+	    || (fusion_changed && mode == static_cast<int32_t>(af::Fusion))) {
+		_linear.reset();
+		_angular.reset();
+		_linear_active = false;
+		_angular_active = false;
+	}
+
+	_mode = mode;
+	_test = _ground_test.get();
+	_prior = _fusion_p.get();
+	_noise = _fusion_r.get();
+
+	if (pwm_changed) {
+		_instance = instance;
+		_pwm = {};
+
+		// v1.13 允许以指定实例重建订阅，即使发布者尚未启动也可在 update 时重试。
+		if (_instance >= 0 && _instance < actuator_outputs_s::NUM_ACTUATOR_OUTPUT_GROUPS) {
+			_pwm_sub = uORB::Subscription{ORB_ID(actuator_outputs), static_cast<uint8_t>(_instance)};
+		}
+	}
+
 	if (_linear.configure(_mass.get(), _linear_rate.get())) {
-		_linear_sample = 0;
+		_linear_active = false;
 	}
-	// 配置旋翼模型参数，包括旋翼在 x 和 y 方向的距离、最大推力和偏航系数
-	const AngularAccelerationFeedback::RotorModel model{
+
+	// 几何参数为绝对距离，正负号由 4x 行顺序决定。
+	const bool geometry_changed = _calculator.configure({
 		{{_r1_x.get(), _r2_x.get(), _r3_x.get(), _r4_x.get()}},
-		{{_r1_y.get(), _r2_y.get(), _r3_y.get(), _r4_y.get()}},
-		_thrust_max.get(), _yaw_k.get()
-	};
-	// 配置角加速度反馈需要的惯性矩阵、增益和旋翼模型参数
-	if (_angular.configure({{_jxx.get(), _jyy.get(), _jzz.get()}}, _angular_rate.get(), model)) {
-		_angular_sample = 0;
+		{{_r1_y.get(), _r2_y.get(), _r3_y.get(), _r4_y.get()}}, _yaw_k.get()
+	});
+
+	if (_angular.configure({{_jxx.get(), _jyy.get(), _jzz.get()}}, _angular_rate.get()) || geometry_changed) {
+		_angular.reset();
+		_angular_active = false;
 	}
+}
+
+// Commander 每 500 ms、着陆检测器每 1 s 至少发布一次，状态改变时主动发布。
+bool AccelerationFeedback::integrationAllowed(hrt_abstime now) const
+{
+	if (!fresh(_status.timestamp, now, 1000000) || !fresh(_land.timestamp, now, 2000000)
+	    || _status.vehicle_type != vehicle_status_s::VEHICLE_TYPE_ROTARY_WING || _status.in_transition_mode) {
+		return false;
+	}
+
+	// 地面测试仅开放 AF 诊断积分，不向执行器或原控制链写入任何指令。
+	const bool on_ground = _land.landed || _land.maybe_landed || _land.ground_contact;
+	return on_ground ? _test == 1 : _status.arming_state == vehicle_status_s::ARMING_STATE_ARMED;
 }
 
 void AccelerationFeedback::Run()
 {
 	if (should_exit()) {
 		ScheduleClear();
-		const hrt_abstime now = hrt_absolute_time();
-		invalidateLinear(now);
-		invalidateAngular(now);
+		stopPublishing(hrt_absolute_time());
 		exit_and_cleanup();
 		return;
 	}
@@ -65,147 +143,302 @@ void AccelerationFeedback::Run()
 		updateParams();
 		configure();
 	}
-	// 更新位置，加速度期望，角速度，角加速度和推力的订阅数据
-	_position_sub.update(&_position);
-	_accel_sp_sub.update(&_accel_sp);
-	_gyro_sub.update(&_gyro);
-	_gyro_deriv_sub.update(&_gyro_deriv);
-	_thrust_sub.update(&_thrust);
-	const hrt_abstime now = hrt_absolute_time();
-	// 如果加速度反馈未启用，则使线性和角加速度反馈无效
+
 	if (_enable.get() != 1) {
-		invalidateLinear(now);
-		invalidateAngular(now);
+		stopPublishing(hrt_absolute_time());
 		return;
 	}
-	// 更新线性和角加速度反馈
-	updateLinear(now);
-	updateAngular(now);
+
+	_running = true;
+	_position_sub.update(&_position);
+	_gyro_sub.update(&_gyro);
+	_attitude_sub.update(&_attitude);
+	_sensor_sub.update(&_sensor);
+	_status_sub.update(&_status);
+	_land_sub.update(&_land);
+
+	if (_instance >= 0 && _instance < actuator_outputs_s::NUM_ACTUATOR_OUTPUT_GROUPS) {
+		_pwm_sub.update(&_pwm);
+	}
+
+	// 期望量只用于保留旧日志字段，失效不能阻断实际动力学残差。
+	_accel_sp_sub.update(&_accel_sp);
+	_thrust_sub.update(&_thrust);
+	const hrt_abstime now = hrt_absolute_time();
+	const bool allowed = integrationAllowed(now);
+	updateRotors(now, allowed);
+	updateLinear(now, allowed);
+	updateAngular(now, allowed);
+}
+
+// 禁用或退出时发布一次清零消息，避免下游继续沿用最后的有效补偿。
+void AccelerationFeedback::stopPublishing(hrt_abstime now)
+{
+	if (_running) {
+		invalidateLinear(now);
+		invalidateAngular(now);
+		af_rotor_estimation_s msg{};
+		msg.timestamp = now;
+		msg.thrust_mode = _mode;
+		msg.pwm_instance = _instance;
+		_rotor_pub.publish(msg);
+		_running = false;
+	}
 }
 
 void AccelerationFeedback::invalidateLinear(hrt_abstime now)
 {
 	_linear.reset();
+	_linear_estimator.reset();
 	_linear_sample = 0;
-
-	if (_linear_valid) {
-		linear_acceleration_feedback_s message{};
-		message.timestamp = now;
-		_linear_pub.publish(message);
-		_linear_valid = false;
-	}
+	_linear_active = false;
+	linear_acceleration_feedback_s msg{};
+	msg.timestamp = now;
+	msg.timestamp_sample = _position.timestamp_sample;
+	msg.thrust_mode = _mode;
+	_linear_pub.publish(msg);
 }
 
 void AccelerationFeedback::invalidateAngular(hrt_abstime now)
 {
 	_angular.reset();
+	_angular_estimator.reset();
 	_angular_sample = 0;
-
-	if (_angular_valid) {
-		angular_acceleration_feedback_s message{};
-		message.timestamp = now;
-		_angular_pub.publish(message);
-		_angular_valid = false;
-	}
+	_angular_active = false;
+	angular_acceleration_feedback_s msg{};
+	msg.timestamp = now;
+	msg.timestamp_sample = _gyro.timestamp_sample;
+	msg.thrust_mode = _mode;
+	_angular_pub.publish(msg);
 }
 
-void AccelerationFeedback::updateLinear(hrt_abstime now)
+// 三路共享同一轮输入快照，不共享被模式选择覆盖的计算结果。
+void AccelerationFeedback::updateRotors(hrt_abstime now, bool allowed)
+{
+	af_rotor_estimation_s msg{};
+	msg.timestamp = now;
+	msg.timestamp_pwm = _pwm.timestamp;
+	msg.timestamp_sensor = _sensor.timestamp;
+	msg.timestamp_attitude = _attitude.timestamp_sample;
+	msg.timestamp_position = _position.timestamp_sample;
+	msg.timestamp_gyro = _gyro.timestamp_sample;
+	msg.pwm_age = sampleAge(msg.timestamp_pwm, now);
+	msg.sensor_age = sampleAge(msg.timestamp_sensor, now);
+	msg.attitude_age = sampleAge(msg.timestamp_attitude, now);
+	msg.position_age = sampleAge(msg.timestamp_position, now);
+	msg.gyro_age = sampleAge(msg.timestamp_gyro, now);
+	msg.thrust_mode = _mode;
+	msg.pwm_instance = _instance;
+	msg.ground_test = _test == 1;
+	msg.integration_allowed = allowed;
+	msg.fusion_p = _prior;
+	msg.fusion_r = _noise;
+
+	af::RotorValues pwm{}, sensor{};
+
+	for (unsigned i = 0; i < 4; ++i) {
+		pwm[i] = _pwm.output[i]; // PX4IO 最终 PWM 脉宽，MAIN1~4，MOT_ORDERING=0
+		sensor[i] = _sensor.thrust_kalman_filter_data[i];
+	}
+
+	const bool pwm_valid = fresh(_pwm.timestamp, now) && _pwm.noutputs >= 4
+			       && _pwm.noutputs <= actuator_outputs_s::NUM_ACTUATOR_OUTPUTS;
+	const auto result = _thrust_estimator.estimate(pwm, pwm_valid, sensor, fresh(_sensor.timestamp, now), _prior, _noise);
+	msg.fusion_gain = result.gain;
+
+	if (result.valid[af::PWM]) {
+		pwm.copyTo(msg.pwm_us);
+	}
+
+	af::Vector3 body_z{};
+	msg.attitude_valid = fresh(_attitude.timestamp, now) && fresh(_attitude.timestamp_sample, now)
+			     && RotorWrenchCalculator::bodyZInNed(_attitude.q, body_z);
+
+	for (unsigned i = 0; i < af::ModeCount; ++i) {
+		_wrench[i] = {};
+
+		if (!result.valid[i]) {
+			continue;
+		}
+
+		const uint8_t bit = static_cast<uint8_t>(1u << i);
+		msg.thrust_valid_mask |= bit;
+		_wrench[i] = _calculator.calculate(result.thrust[i], body_z, msg.attitude_valid);
+
+		if (_wrench[i].force_valid) {
+			msg.force_valid_mask |= bit;
+
+		} else {
+			_wrench[i].force = {};
+		}
+
+		if (_wrench[i].torque_valid) {
+			msg.torque_valid_mask |= bit;
+
+		} else {
+			_wrench[i].torque = {};
+		}
+	}
+
+	result.thrust[af::PWM].copyTo(msg.thrust_pwm);
+	_wrench[af::PWM].body_force.copyTo(msg.force_body_pwm);
+	_wrench[af::PWM].force.copyTo(msg.force_pwm);
+	_wrench[af::PWM].torque.copyTo(msg.torque_pwm);
+	result.thrust[af::Sensor].copyTo(msg.thrust_sensor);
+	_wrench[af::Sensor].body_force.copyTo(msg.force_body_sensor);
+	_wrench[af::Sensor].force.copyTo(msg.force_sensor);
+	_wrench[af::Sensor].torque.copyTo(msg.torque_sensor);
+	result.thrust[af::Fusion].copyTo(msg.thrust_fusion);
+	_wrench[af::Fusion].body_force.copyTo(msg.force_body_fusion);
+	_wrench[af::Fusion].force.copyTo(msg.force_fusion);
+	_wrench[af::Fusion].torque.copyTo(msg.torque_fusion);
+	_rotor_pub.publish(msg);
+}
+
+void AccelerationFeedback::updateLinear(hrt_abstime now, bool allowed)
 {
 	const hrt_abstime sample = _position.timestamp_sample;
 	const af::Vector3 measured{{_position.ax, _position.ay, _position.az}};
-	const af::Vector3 desired{{_accel_sp.acceleration[0], _accel_sp.acceleration[1], _accel_sp.acceleration[2]}};
-	// 如果线性加速度反馈数据不新鲜，或者位置和加速度期望数据不新鲜，或者测量值和期望值不是有限的，则使线性加速度反馈无效
-	if (!fresh(sample, now) || !fresh(_position.timestamp, now) || !fresh(_accel_sp.timestamp, now)
-	    || !_position.v_xy_valid || !_position.v_z_valid || !af::isFinite(measured) || !af::isFinite(desired)) {
+
+	if (!fresh(sample, now) || !fresh(_position.timestamp, now) || discontinuous(sample, _linear_sample)
+	    || !_position.v_xy_valid || !_position.v_z_valid || !af::isFinite(measured)) {
 		invalidateLinear(now);
 		return;
 	}
 
-	if (discontinuous(sample, _linear_sample)) {
+	linear_acceleration_feedback_s msg{};
+	msg.timestamp = now;
+	msg.timestamp_sample = sample;
+	msg.thrust_mode = _mode;
+	msg.dt = interval(sample, _linear_sample);
+	const bool new_sample = sample != _linear_sample;
+
+	if (new_sample && !_linear_estimator.update(measured, msg.dt, _filtered)) {
 		invalidateLinear(now);
 		return;
 	}
 
-	if (sample == _linear_sample) {
-		return;
-	}
-
-	const LinearAccelerationFeedback::Input input{measured, desired, interval(sample, _linear_sample)};
-	LinearAccelerationFeedback::Output result{};
-
-	if (!_linear.update(input, result)) {
-		invalidateLinear(now);
-		return;
-	}
-
-	linear_acceleration_feedback_s message{};
-	message.timestamp = now;
-	measured.copyTo(message.acceleration);
-	desired.copyTo(message.acceleration_sp);
-	result.force_est.copyTo(message.force_est);
-	result.force_sp.copyTo(message.force_sp);
-	result.force_error.copyTo(message.force_error);
-	result.state.low_pass.copyTo(message.force_error_lp);
-	result.state.compensation.copyTo(message.force_af);
-	message.mass = _mass.get();
-	message.dt = input.dt;
-	message.data_valid = true;
-	_linear_pub.publish(message);
 	_linear_sample = sample;
-	_linear_valid = true;
+	measured.copyTo(msg.acceleration);
+	_filtered.copyTo(msg.acceleration_lpf);
+	msg.mass = _mass.get();
+
+	// 仅保留旧诊断字段 F_sp = m(a_sp - g e3)，不参与残差、积分或有效性门控。
+	const af::Vector3 desired{{_accel_sp.acceleration[0], _accel_sp.acceleration[1], _accel_sp.acceleration[2]}};
+
+	if (fresh(_accel_sp.timestamp, now) && af::isFinite(desired) && af::isPositive(msg.mass)) {
+		const af::Vector3 sp{{desired[0] * msg.mass, desired[1] * msg.mass, (desired[2] - af::gravity) * msg.mass}};
+
+		if (af::isFinite(sp)) {
+			sp.copyTo(msg.force_sp);
+			desired.copyTo(msg.acceleration_sp);
+			msg.setpoint_valid = true;
+		}
+	}
+
+	// 先计算全部模式，再单独选择积分输入。重复主样本只刷新诊断与失效状态。
+	af::Vector3 errors[af::ModeCount]{};
+	af::Vector3 dynamic{};
+
+	for (unsigned i = 0; i < af::ModeCount; ++i) {
+		if (_linear.residual(_filtered, _wrench[i], dynamic, errors[i])) {
+			msg.valid_mask |= static_cast<uint8_t>(1u << i);
+
+		} else {
+			errors[i] = {};
+		}
+	}
+
+	if (af::isFinite(dynamic)) {
+		dynamic.copyTo(msg.force_est);
+	}
+
+	errors[af::PWM].copyTo(msg.force_error_pwm);
+	errors[af::Sensor].copyTo(msg.force_error_sensor);
+	errors[af::Fusion].copyTo(msg.force_error_fusion);
+	msg.data_valid = selectedValid(_mode, msg.valid_mask);
+	const af::Vector3 selected = msg.data_valid ? errors[_mode] : af::Vector3{};
+	selected.copyTo(msg.force_error);
+	compensate(_linear, msg, selected, allowed, new_sample, _linear_active);
+	_linear.state().low_pass.copyTo(msg.force_error_lp);
+	_linear.state().compensation.copyTo(msg.force_af);
+	_linear_pub.publish(msg);
 }
 
-void AccelerationFeedback::updateAngular(hrt_abstime now)
+void AccelerationFeedback::updateAngular(hrt_abstime now, bool allowed)
 {
 	const hrt_abstime sample = _gyro.timestamp_sample;
 	const af::Vector3 velocity{{_gyro.xyz[0], _gyro.xyz[1], _gyro.xyz[2]}};
-	const af::Vector3 acceleration{{_gyro_deriv.xyz[0], _gyro_deriv.xyz[1], _gyro_deriv.xyz[2]}};
-	const af::RotorValues thrust{{
+
+	if (!fresh(sample, now) || !fresh(_gyro.timestamp, now) || discontinuous(sample, _angular_sample)
+	    || !af::isFinite(velocity)) {
+		invalidateAngular(now);
+		return;
+	}
+
+	angular_acceleration_feedback_s msg{};
+	msg.timestamp = now;
+	msg.timestamp_sample = sample;
+	msg.thrust_mode = _mode;
+	msg.dt = interval(sample, _angular_sample);
+	const bool new_sample = sample != _angular_sample;
+
+	if (new_sample && !_angular_estimator.update(velocity, msg.dt, _alpha)) {
+		invalidateAngular(now);
+		return;
+	}
+
+	_angular_sample = sample;
+	velocity.copyTo(msg.angular_velocity);
+	_alpha.copyTo(msg.angular_acceleration);
+
+	// Mixer 在最终限幅前发布归一化期望，旧 torque_sp 仍按 [0,1] 限幅重构，仅供对照。
+	af::RotorValues desired{{
 		_thrust.thrust_desired1, _thrust.thrust_desired2, _thrust.thrust_desired3, _thrust.thrust_desired4
 	}};
 
-	if (!fresh(sample, now) || !fresh(_gyro_deriv.timestamp_sample, now)
-	    || !fresh(_gyro.timestamp, now) || !fresh(_gyro_deriv.timestamp, now) || !fresh(_thrust.timestamp, now)
-	    || !af::isFinite(velocity) || !af::isFinite(acceleration) || !af::isFinite(thrust)) {
-		invalidateAngular(now);
-		return;
+	if (fresh(_thrust.timestamp, now) && af::isFinite(desired) && af::isPositive(_thrust_max.get())) {
+		for (float &value : desired.values) {
+			value = _thrust_max.get() * fminf(1.f, fmaxf(0.f, value));
+		}
+
+		const auto sp = _calculator.calculate(desired, {}, false);
+
+		if (sp.torque_valid) {
+			sp.torque.copyTo(msg.torque_sp);
+			msg.setpoint_valid = true;
+		}
 	}
 
-	if (discontinuous(sample, _angular_sample) || (_angular_sample != 0 && !fresh(_angular_sample, now))) {
-		invalidateAngular(now);
-		return;
+	// 先计算全部模式，再单独选择积分输入。重复主样本只刷新诊断与失效状态。
+	af::Vector3 errors[af::ModeCount]{};
+	af::Vector3 dynamic{};
+
+	for (unsigned i = 0; i < af::ModeCount; ++i) {
+		if (_angular.residual(velocity, _alpha, _wrench[i], dynamic, errors[i])) {
+			msg.valid_mask |= static_cast<uint8_t>(1u << i);
+
+		} else {
+			errors[i] = {};
+		}
 	}
 
-	// The publisher writes the derivative first. A read between the two publications can yield a mismatched pair.
-	if (sample != _gyro_deriv.timestamp_sample || sample == _angular_sample) {
-		return;
+	if (af::isFinite(dynamic)) {
+		dynamic.copyTo(msg.torque_est);
 	}
 
-	const AngularAccelerationFeedback::Input input{
-		velocity, acceleration, thrust, interval(sample, _angular_sample)
-	};
-	AngularAccelerationFeedback::Output result{};
-
-	if (!_angular.update(input, result)) {
-		invalidateAngular(now);
-		return;
-	}
-
-	angular_acceleration_feedback_s message{};
-	message.timestamp = now;
-	velocity.copyTo(message.angular_velocity);
-	acceleration.copyTo(message.angular_acceleration);
-	result.torque_sp.copyTo(message.torque_sp);
-	result.torque_est.copyTo(message.torque_est);
-	result.torque_error.copyTo(message.torque_error);
-	result.state.low_pass.copyTo(message.torque_error_lp);
-	result.state.compensation.copyTo(message.torque_af);
-	message.dt = input.dt;
-	message.data_valid = true;
-	_angular_pub.publish(message);
-	_angular_sample = sample;
-	_angular_valid = true;
+	errors[af::PWM].copyTo(msg.torque_error_pwm);
+	errors[af::Sensor].copyTo(msg.torque_error_sensor);
+	errors[af::Fusion].copyTo(msg.torque_error_fusion);
+	msg.data_valid = selectedValid(_mode, msg.valid_mask);
+	const af::Vector3 selected = msg.data_valid ? errors[_mode] : af::Vector3{};
+	selected.copyTo(msg.torque_error);
+	compensate(_angular, msg, selected, allowed, new_sample, _angular_active);
+	_angular.state().low_pass.copyTo(msg.torque_error_lp);
+	_angular.state().compensation.copyTo(msg.torque_af);
+	_angular_pub.publish(msg);
 }
+
 // 创建实例，登记为工作队列任务，调用 `ScheduleOnInterval(10000)` 请求每 10 ms 执行一次。分配失败时返回错误。
 int AccelerationFeedback::task_spawn(int argc, char *argv[])
 {

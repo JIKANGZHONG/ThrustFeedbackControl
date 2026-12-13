@@ -2,39 +2,19 @@
 
 #include "AccelerationFeedbackTypes.hpp"
 
+// 角 AF 的 FRD 扰动力矩反向估计 (N·m)。三路残差为无状态计算，只有选中分支调用积分。
 class AngularAccelerationFeedback
 {
 public:
-	struct RotorModel {
-		af::RotorValues x_distance{};
-		af::RotorValues y_distance{};
-		float thrust_max{};
-		float yaw_coefficient{};
-	};
-
-	struct Input {
-		af::Vector3 angular_velocity{};
-		af::Vector3 angular_acceleration{};
-		af::RotorValues normalized_thrust{};
-		float dt{};
-	};
-
-	struct Output {
-		af::Vector3 torque_sp{};
-		af::Vector3 torque_est{};
-		af::Vector3 torque_error{};
-		af::ResidualState state{};
-	};
-
-	bool configure(const af::Vector3 &inertia, float rate, const RotorModel &model);
+	bool configure(const af::Vector3 &inertia, float rate);
 	void reset();
-	bool update(const Input &input, Output &output);
+	bool residual(const af::Vector3 &velocity, const af::Vector3 &acceleration,
+		      const af::Wrench &wrench, af::Vector3 &dynamic, af::Vector3 &error) const;
+	bool update(const af::Vector3 &error, float dt);
+	const af::ResidualState &state() const { return _state; }
 
 private:
-	bool reconstructTorque(const af::RotorValues &normalized_thrust, af::Vector3 &torque) const;
-
-	RotorModel _rotors{};
-	af::Vector3 _inertia{};
-	float _rate{};
+	af::Vector3 _inertia{}; // 绕质心对角惯量，kg·m²
+	float _rate{}; // 截止角频率，rad/s
 	af::ResidualState _state{};
 };

@@ -345,28 +345,28 @@ PARAM_DEFINE_FLOAT(TFC_ME_U, 0.1f);
  *
  * @group Thrust Feedback Control
  */
-PARAM_DEFINE_FLOAT(SENSOR1_BIAS, 0.0f);
+PARAM_DEFINE_FLOAT(SENSOR1_BIAS, 160.648f);
 
 /**
  * Sensor2 Bias1
  *
  * @group Thrust Feedback Control
  */
-PARAM_DEFINE_FLOAT(SENSOR2_BIAS, 0.0f);
+PARAM_DEFINE_FLOAT(SENSOR2_BIAS, 213.464f);
 
 /**
  * Sensor3 Bias1
  *
  * @group Thrust Feedback Control
  */
-PARAM_DEFINE_FLOAT(SENSOR3_BIAS, 0.0f);
+PARAM_DEFINE_FLOAT(SENSOR3_BIAS, -16.519f);
 
 /**
  * Sensor4 Bias1
  *
  * @group Thrust Feedback Control
  */
-PARAM_DEFINE_FLOAT(SENSOR4_BIAS, 0.0f);
+PARAM_DEFINE_FLOAT(SENSOR4_BIAS, -121.481f);
 
 /**
  * Use filtered thrust data or not

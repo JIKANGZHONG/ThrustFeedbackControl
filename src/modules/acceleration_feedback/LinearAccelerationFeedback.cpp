@@ -18,35 +18,31 @@ void LinearAccelerationFeedback::reset()
 {
 	_state = {};
 }
-// 线加速反馈状态更新
-bool LinearAccelerationFeedback::update(const Input &input, Output &output)
+
+// 线 AF 的 NED 扰动力反向估计 (N)。不使用任何期望量。
+bool LinearAccelerationFeedback::residual(const af::Vector3 &acceleration,
+		const af::Wrench &wrench, af::Vector3 &dynamic, af::Vector3 &error) const
 {
-	output = {};
-	// 检查质量是否为正数，测量加速度和期望加速度是否为有限值，若不满足则重置状态并返回 false
-	if (!af::isPositive(_mass) || !af::isFinite(input.acceleration) || !af::isFinite(input.acceleration_sp)) {
-		reset();
+	if (!af::isPositive(_mass) || !af::isFinite(acceleration)) {
 		return false;
 	}
-	// 重力加速度常数
-	constexpr float gravity = 9.80665f;
-	Output next{};
 
-	for (unsigned axis = 0; axis < 3; ++axis) {
-		const float gravity_axis = axis == 2 ? gravity : 0.f;
-		next.force_est[axis] = _mass * input.acceleration[axis]; // 测量加速度对应的等效惯性力 F_est = m*a_meas
-		next.force_sp[axis] = _mass * (input.acceleration_sp[axis] - gravity_axis); // 达到期望加速度所需重力以外的期望力 F_d = m*(a_sp - g*e_3)
-		// NED下力的残差 F_red = F_d + m*g*e3 - F_est = m*(a_sp - a_meas), expressed in NED.
-		next.force_error[axis] = _mass * (input.acceleration_sp[axis] - input.acceleration[axis]);
+	for (unsigned i = 0; i < 3; ++i) {
+		// e_F = F_rotor^N + mg e3 - m a_LPF，NED 正 Z 向下。
+		dynamic[i] = _mass * acceleration[i];
+		error[i] = wrench.force[i] + (i == 2 ? _mass * af::gravity : 0.f) - dynamic[i];
 	}
-	// 检查计算出的力是否为有限值，若不满足则重置状态并返回 false
-	// advanceResidual 计算并更新残差状态和补偿值
-	if (!af::isFinite(next.force_est) || !af::isFinite(next.force_sp)
-	    || !af::advanceResidual(_state, next.force_error, _rate, input.dt)) {
+
+	return wrench.force_valid && af::isFinite(dynamic) && af::isFinite(error);
+}
+
+// 对选中残差积分，同时更新独立低通诊断量。数值异常时清空状态。
+bool LinearAccelerationFeedback::update(const af::Vector3 &error, float dt)
+{
+	if (!af::advanceResidual(_state, error, _rate, dt)) {
 		reset();
 		return false;
 	}
 
-	next.state = _state;
-	output = next;
 	return true;
 }

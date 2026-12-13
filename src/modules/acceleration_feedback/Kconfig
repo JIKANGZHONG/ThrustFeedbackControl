@@ -2,4 +2,5 @@ menuconfig MODULES_ACCELERATION_FEEDBACK
 	bool "acceleration_feedback"
 	default n
 	---help---
-		Enable independent acceleration feedback diagnostics.
+		Enable independent acceleration feedback diagnostics with PWM,
+		filtered thrust sensor and fused rotor wrench estimates.

@@ -1,0 +1,76 @@
+#include "AngularAccelerationEstimator.hpp"
+
+namespace
+{
+// 论文表 2.2，三个自由度共用。8 ms 仅用于离散过程噪声的参考尺度。
+constexpr float reference_dt = 0.008f;
+constexpr float measurement_variance = 2.7e-7f;
+constexpr float q_omega = 6.4e-7f;
+constexpr float q_alpha = 1.e-2f;
+}
+
+void AngularAccelerationEstimator::reset()
+{
+	for (Axis &axis : _axis) {
+		axis = {};
+	}
+
+	_initialized = false;
+}
+
+bool AngularAccelerationEstimator::update(const af::Vector3 &gyro, float dt, af::Vector3 &acceleration)
+{
+	acceleration = {};
+
+	if (!af::isFinite(gyro) || !PX4_ISFINITE(dt) || dt < 0.f) {
+		reset();
+		return false;
+	}
+
+	for (unsigned i = 0; i < 3; ++i) {
+		Axis &x = _axis[i];
+
+		if (!_initialized || dt <= 0.f) {
+			// 工程初值 P0 = diag(R, Q_alpha)，首帧不差分、不重复观测。
+			x = {gyro[i], 0.f, measurement_variance, 0.f, q_alpha};
+			continue;
+		}
+
+		// 式 (2.35)，A = [1 dt; 0 1]。方案 B 假设过程噪声按时间线性累积。
+		const float scale = dt / reference_dt;
+		const float omega = x.omega + dt * x.alpha;
+		const float a = x.p00 + dt * (2.f * x.p01 + dt * x.p11) + q_omega * scale;
+		const float b = x.p01 + dt * x.p11;
+		const float c = x.p11 + q_alpha * scale;
+		const float s = a + measurement_variance;
+
+		if (!af::isPositive(s) || !af::isPositive(a) || !af::isPositive(c) || !PX4_ISFINITE(b)) {
+			reset();
+			return false;
+		}
+
+		// 式 (2.36)，H = [1 0]，观测噪声 R 按每次角速度观测保持不变。
+		const float k0 = a / s;
+		const float k1 = b / s;
+		const float innovation = gyro[i] - omega;
+		x.omega = omega + k0 * innovation;
+		x.alpha += k1 * innovation;
+
+		// Joseph 形式 P = (I-KH)P⁻(I-KH)' + KRK'，减小单精度舍入误差。
+		const float u = 1.f - k0;
+		x.p00 = u * u * a + k0 * k0 * measurement_variance;
+		x.p01 = u * (b - k1 * a) + k0 * k1 * measurement_variance;
+		x.p11 = c - 2.f * k1 * b + k1 * k1 * s;
+
+		if (!PX4_ISFINITE(x.omega) || !PX4_ISFINITE(x.alpha) || !af::isPositive(x.p00)
+		    || !af::isPositive(x.p11) || !PX4_ISFINITE(x.p01) || x.p00 * x.p11 < x.p01 * x.p01) {
+			reset();
+			return false;
+		}
+
+		acceleration[i] = x.alpha;
+	}
+
+	_initialized = true;
+	return true;
+}

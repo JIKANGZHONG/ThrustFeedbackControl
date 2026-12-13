@@ -226,6 +226,7 @@ set(msg_files
 	pressure_force_sensor.msg
 	angular_acceleration_feedback.msg
 	linear_acceleration_feedback.msg
+	af_rotor_estimation.msg
 )
 
 if(NOT px4_constrained_flash_build)

@@ -60,6 +60,7 @@ void LoggedTopics::add_default_topics()
 
 	add_topic("linear_acceleration_feedback", 10);
 	add_topic("angular_acceleration_feedback", 10);
+	add_topic("af_rotor_estimation", 10);
 	add_topic("vehicle_torque_setpoint",10);
 	add_topic("vehicle_thrust_setpoint",10);
 	// 新增+2026-09-16：以 10 ms 间隔记录 LESO 独立状态、输入及参数话题。

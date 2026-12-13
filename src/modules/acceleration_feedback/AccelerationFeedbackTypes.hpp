@@ -58,6 +58,19 @@ inline bool changed(const Vector<Size> &value, const Vector<Size> &previous)
 	return false;
 }
 
+// 三种升力来源的固定编号，也作为日志有效位的位号。
+enum Mode : unsigned { PWM = 0, Sensor = 1, Fusion = 2, ModeCount = 3 };
+constexpr float gravity = 9.80665f; // 标准重力加速度，m/s^2
+
+// 每种模式独立保存重构量。姿态缺失只影响 NED 力，几何异常只影响力矩。
+struct Wrench {
+	Vector3 body_force{}; // FRD，N
+	Vector3 force{};      // NED，N
+	Vector3 torque{};     // FRD，N m
+	bool force_valid{};
+	bool torque_valid{};
+};
+
 struct ResidualState {
 	Vector3 low_pass{};
 	Vector3 compensation{};

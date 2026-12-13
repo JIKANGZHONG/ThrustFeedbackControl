@@ -3,6 +3,11 @@
 #include "AngularAccelerationFeedback.hpp"
 #include "LinearAccelerationFeedback.hpp"
 
+#include "LinearAccelerationEstimator.hpp"
+#include "AngularAccelerationEstimator.hpp"
+#include "RotorThrustEstimator.hpp"
+#include "RotorWrenchCalculator.hpp"
+
 #include <px4_platform_common/module.h>
 #include <px4_platform_common/module_params.h>
 #include <px4_platform_common/px4_work_queue/ScheduledWorkItem.hpp>
@@ -12,11 +17,17 @@
 #include <uORB/topics/linear_acceleration_feedback.h>
 #include <uORB/topics/parameter_update.h>
 #include <uORB/topics/thrust_desired_data.h>
-#include <uORB/topics/vehicle_angular_acceleration.h>
+#include <uORB/topics/actuator_outputs.h>
+#include <uORB/topics/af_rotor_estimation.h>
+#include <uORB/topics/thrust_data.h>
+#include <uORB/topics/vehicle_attitude.h>
+#include <uORB/topics/vehicle_land_detected.h>
+#include <uORB/topics/vehicle_status.h>
 #include <uORB/topics/vehicle_angular_velocity.h>
 #include <uORB/topics/vehicle_local_position.h>
 #include <uORB/topics/vehicle_local_position_setpoint.h>
 
+// 10 ms 工作队列负责配对数据。各估计器和积分器使用自己的主样本时钟。
 class AccelerationFeedback final : public ModuleBase<AccelerationFeedback>, public ModuleParams,
 	public px4::ScheduledWorkItem
 {
@@ -30,35 +41,59 @@ public:
 private:
 	void Run() override;
 	void configure();
-	void updateLinear(hrt_abstime now);
-	void updateAngular(hrt_abstime now);
+	void updateRotors(hrt_abstime now, bool allowed);
+	void updateLinear(hrt_abstime now, bool allowed);
+	void updateAngular(hrt_abstime now, bool allowed);
 	void invalidateLinear(hrt_abstime now);
 	void invalidateAngular(hrt_abstime now);
+	void stopPublishing(hrt_abstime now);
+	bool integrationAllowed(hrt_abstime now) const;
 
+	LinearAccelerationEstimator _linear_estimator;
+	AngularAccelerationEstimator _angular_estimator;
+	RotorThrustEstimator _thrust_estimator;
+	RotorWrenchCalculator _calculator;
 	LinearAccelerationFeedback _linear;
 	AngularAccelerationFeedback _angular;
-	hrt_abstime _linear_sample{};
-	hrt_abstime _angular_sample{};
-	bool _linear_valid{};
-	bool _angular_valid{};
+	af::Wrench _wrench[af::ModeCount]{};
+	af::Vector3 _filtered{}, _alpha{};
+	hrt_abstime _linear_sample{}, _angular_sample{};
+	bool _linear_active{}, _angular_active{}, _running{};
+	int32_t _mode{-1}, _instance{-1}, _test{-1};
+	float _prior{}, _noise{};
 
 	uORB::Subscription _parameter_update{ORB_ID(parameter_update)};
 	uORB::Subscription _position_sub{ORB_ID(vehicle_local_position)};
 	uORB::Subscription _accel_sp_sub{ORB_ID(vehicle_local_position_setpoint)};
 	uORB::Subscription _gyro_sub{ORB_ID(vehicle_angular_velocity)};
-	uORB::Subscription _gyro_deriv_sub{ORB_ID(vehicle_angular_acceleration)};
+	uORB::Subscription _pwm_sub{ORB_ID(actuator_outputs), 2};
+	uORB::Subscription _sensor_sub{ORB_ID(thrust_data)};
+	uORB::Subscription _attitude_sub{ORB_ID(vehicle_attitude)};
+	uORB::Subscription _status_sub{ORB_ID(vehicle_status)};
+	uORB::Subscription _land_sub{ORB_ID(vehicle_land_detected)};
 	uORB::Subscription _thrust_sub{ORB_ID(thrust_desired_data)};
 
 	vehicle_local_position_s _position{};
 	vehicle_local_position_setpoint_s _accel_sp{};
 	vehicle_angular_velocity_s _gyro{};
-	vehicle_angular_acceleration_s _gyro_deriv{};
+	actuator_outputs_s _pwm{};
+	thrust_data_s _sensor{};
+	vehicle_attitude_s _attitude{};
+	vehicle_status_s _status{};
+	vehicle_land_detected_s _land{};
 	thrust_desired_data_s _thrust{};
 
 	uORB::Publication<linear_acceleration_feedback_s> _linear_pub{ORB_ID(linear_acceleration_feedback)};
 	uORB::Publication<angular_acceleration_feedback_s> _angular_pub{ORB_ID(angular_acceleration_feedback)};
 
+	uORB::Publication<af_rotor_estimation_s> _rotor_pub{ORB_ID(af_rotor_estimation)};
+
 	DEFINE_PARAMETERS(
+		(ParamInt<px4::params::AF_THRUST_MODE>) _mode_param,
+		(ParamInt<px4::params::AF_PWM_INST>) _instance_param,
+		(ParamInt<px4::params::AF_GND_TEST>) _ground_test,
+		(ParamFloat<px4::params::AF_FUS_P>) _fusion_p,
+		(ParamFloat<px4::params::AF_FUS_R>) _fusion_r,
 		(ParamInt<px4::params::AF_ENABLE>) _enable,
 		(ParamFloat<px4::params::AF_LIN_A>) _linear_rate,
 		(ParamFloat<px4::params::AF_ANG_B>) _angular_rate,
