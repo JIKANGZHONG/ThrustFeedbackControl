@@ -9,13 +9,58 @@
 PARAM_DEFINE_INT32(AF_ENABLE, 0);
 
 /**
+ * Linear acceleration low-pass cutoff
+ *
+ * First-order filter on the NED acceleration, before the force residual.
+ *
+ * @unit Hz
+ * @min 0.01
+ * @decimal 2
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_FLOAT(AF_ACC_CUTOFF, 20.0f);
+
+/**
+ * Angular KF rate process variance (x 1e-7)
+ *
+ * At 8 ms, Q_omega = setting * 1e-7 (rad/s)^2. Shared by all three axes.
+ *
+ * @min 0.0001
+ * @decimal 4
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_FLOAT(AF_KF_Q_OMEGA, 6.4f);
+
+/**
+ * Angular KF acceleration process variance
+ *
+ * Q_alpha in (rad/s^2)^2 at 8 ms. Also initializes the acceleration variance.
+ *
+ * @min 0.000001
+ * @decimal 6
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_FLOAT(AF_KF_Q_ALPHA, 0.01f);
+
+/**
+ * Angular KF rate measurement variance (x 1e-7)
+ *
+ * R = setting * 1e-7 (rad/s)^2 per observation. Also initializes the rate variance.
+ *
+ * @min 0.0001
+ * @decimal 4
+ * @group Acceleration Feedback
+ */
+PARAM_DEFINE_FLOAT(AF_KF_R, 2.7f);
+
+/**
  * Linear AF cutoff angular frequency.
  *
  * @unit rad/s
  * @min 0
  * @group Acceleration Feedback
  */
-PARAM_DEFINE_FLOAT(AF_LIN_A, 10.0f);
+PARAM_DEFINE_FLOAT(AF_LIN_A, 63.0f);
 
 /**
  * Angular AF cutoff angular frequency.
@@ -24,7 +69,7 @@ PARAM_DEFINE_FLOAT(AF_LIN_A, 10.0f);
  * @min 0
  * @group Acceleration Feedback
  */
-PARAM_DEFINE_FLOAT(AF_ANG_B, 10.0f);
+PARAM_DEFINE_FLOAT(AF_ANG_B, 63.0f);
 
 /**
  * Vehicle mass.

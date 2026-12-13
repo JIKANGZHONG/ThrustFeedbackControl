@@ -99,6 +99,23 @@ void AccelerationFeedback::configure()
 		}
 	}
 
+	// 滤波参数变化时只重启对应一路。即使当前样本重复，也要用新配置重新初始化。
+	if (_linear_estimator.configure(_acc_cutoff.get())) {
+		_linear_sample = 0;
+		_linear.reset();
+		_linear_active = false;
+	}
+
+	// 地面站以 1e-7 为单位输入两项小方差，避免微调被 PX4 的浮点参数比较忽略。
+	constexpr float variance_scale = 1.e-7f;
+
+	if (_angular_estimator.configure(_kf_q_omega.get() * variance_scale, _kf_q_alpha.get(),
+					 _kf_r.get() * variance_scale)) {
+		_angular_sample = 0;
+		_angular.reset();
+		_angular_active = false;
+	}
+
 	if (_linear.configure(_mass.get(), _linear_rate.get())) {
 		_linear_active = false;
 	}
@@ -212,6 +229,7 @@ void AccelerationFeedback::invalidateAngular(hrt_abstime now)
 	_angular_pub.publish(msg);
 }
 
+// 使用PWM脉宽和TFC滤波升力输出三种模式的升力和力矩估计，供诊断和残差积分使用。
 // 三路共享同一轮输入快照，不共享被模式选择覆盖的计算结果。
 void AccelerationFeedback::updateRotors(hrt_abstime now, bool allowed)
 {
@@ -294,7 +312,7 @@ void AccelerationFeedback::updateRotors(hrt_abstime now, bool allowed)
 	_wrench[af::Fusion].torque.copyTo(msg.torque_fusion);
 	_rotor_pub.publish(msg);
 }
-
+// 使用低通后的线加速度和三种模式的升力/力矩估计，计算 NED 方向的扰动力残差，并积分输出。
 void AccelerationFeedback::updateLinear(hrt_abstime now, bool allowed)
 {
 	const hrt_abstime sample = _position.timestamp_sample;
@@ -364,7 +382,7 @@ void AccelerationFeedback::updateLinear(hrt_abstime now, bool allowed)
 	_linear.state().compensation.copyTo(msg.force_af);
 	_linear_pub.publish(msg);
 }
-
+// 使用卡尔曼滤波后的角速度和三种模式的升力/力矩估计，计算机体坐标系下的扰动力矩残差，并积分输出。
 void AccelerationFeedback::updateAngular(hrt_abstime now, bool allowed)
 {
 	const hrt_abstime sample = _gyro.timestamp_sample;

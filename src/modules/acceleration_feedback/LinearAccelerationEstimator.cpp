@@ -1,9 +1,20 @@
 #include "LinearAccelerationEstimator.hpp"
 
+bool LinearAccelerationEstimator::configure(float cutoff_hz)
+{
+	if (!af::changed(cutoff_hz, _cutoff_hz)) {
+		return false;
+	}
+
+	_cutoff_hz = cutoff_hz;
+	reset();
+	return true;
+}
+
 // 使用相邻有效 timestamp_sample 之差，首帧从实测值起步，避免零初值瞬态。
 bool LinearAccelerationEstimator::update(const af::Vector3 &raw, float dt, af::Vector3 &filtered)
 {
-	if (!af::isFinite(raw) || !PX4_ISFINITE(dt) || dt < 0.f) {
+	if (!af::isPositive(_cutoff_hz) || !af::isFinite(raw) || !PX4_ISFINITE(dt) || dt < 0.f) {
 		reset();
 		return false;
 	}
@@ -12,8 +23,8 @@ bool LinearAccelerationEstimator::update(const af::Vector3 &raw, float dt, af::V
 		_filtered = raw;
 
 	} else {
-		// 论文给出截止频率。指数离散是一阶 RC 模型的工程实现。
-		const float alpha = 1.f - expf(-2.f * 3.14159265f * 20.f * dt);
+		// 截止频率由 AF_ACC_CUTOFF 给出，dt 使用本路线运动样本间隔。
+		const float alpha = 1.f - expf(-2.f * 3.14159265f * _cutoff_hz * dt);
 
 		for (unsigned i = 0; i < 3; ++i) {
 			_filtered[i] += alpha * (raw[i] - _filtered[i]);

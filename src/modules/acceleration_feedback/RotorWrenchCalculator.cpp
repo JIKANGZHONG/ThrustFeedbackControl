@@ -24,7 +24,8 @@ bool RotorWrenchCalculator::bodyZInNed(const float (&q)[4], af::Vector3 &directi
 		      1.f - 2.f * (x * x + y * y) / norm2}};
 	return af::isFinite(direction);
 }
-
+// 使用三种模式的升力和机体姿态，计算机体坐标系下的总力和总力矩。
+// 若姿态无效，则仅计算机体力矩。
 af::Wrench RotorWrenchCalculator::calculate(const af::RotorValues &thrust, const af::Vector3 &body_z,
 		bool attitude_valid) const
 {
